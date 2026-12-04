@@ -117,6 +117,7 @@ final class Shots: XCTestCase {
             return
         }
         pay.tap()
+        demo.passThreeDSecure()
         demo.pause(5)
         demo.shot("after-pay")
         demo.dump("after-pay")
@@ -158,6 +159,7 @@ final class Shots: XCTestCase {
             return
         }
         save.tap()
+        demo.passThreeDSecure()
         guard demo.result("saved") else { return }
 
         // The card is now in the list on the home screen. Paying with it asks first.
@@ -294,6 +296,15 @@ final class Demo {
         XCTAssertTrue(app.navigationBars["Hesabe Demo"].waitForExistence(timeout: 120), "the home screen")
         // The logos are fetched after the screen appears.
         pause(6)
+        // A payment an earlier flow left unfinished is settled at launch and opens its
+        // result screen; every flow starts from the home screen.
+        let result = app.navigationBars["Result"]
+        if result.exists {
+            shot("recovered-at-launch")
+            dump("recovered-at-launch")
+            result.buttons.firstMatch.tap()
+            pause(3)
+        }
     }
 
     func pause(_ seconds: TimeInterval) {
@@ -441,7 +452,18 @@ final class Demo {
             return false
         }
         pay.tap()
+        passThreeDSecure()
         return true
+    }
+
+    /// The sandbox's 3-D Secure emulator ("ACS Emulator for 3DS V2") asks for a Submit
+    /// since early December 2026; on 27 November the test card went through without it.
+    func passThreeDSecure() {
+        let submit = app.webViews.firstMatch.buttons["Submit"]
+        guard submit.waitForExistence(timeout: 60) else { return }
+        pause(2)
+        shot("three-d-secure")
+        submit.tap()
     }
 
     /// Removes the saved card through Edit, Remove and the confirmation, and waits for
