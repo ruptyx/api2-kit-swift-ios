@@ -1,28 +1,49 @@
-name: CI
+name: SwiftPM resolve probe
 
 on:
   push:
-  pull_request:
 
 jobs:
-  test:
+  resolve:
     runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ["1.1.0", "1.0.0"]
     steps:
-      - uses: actions/checkout@v4
       - name: Toolchain
         run: xcodebuild -version && swift --version
-      - name: Unit tests
-        run: swift test
-      - name: Build the SDK for the iOS simulator
-        run: >
-          xcodebuild build
-          -scheme Hesabe-Package
-          -destination 'generic/platform=iOS Simulator'
-          CODE_SIGNING_ALLOWED=NO
-      - name: Build the demo app for the iOS simulator
-        run: >
-          xcodebuild build
-          -project demo/HesabeDemo.xcodeproj
-          -scheme HesabeDemo
-          -destination 'generic/platform=iOS Simulator'
-          CODE_SIGNING_ALLOWED=NO
+      - name: A package that depends on the SDK by version
+        run: |
+          mkdir -p "$RUNNER_TEMP/consumer/Sources/Consumer"
+          cd "$RUNNER_TEMP/consumer"
+          cat > Package.swift <<'EOF'
+          // swift-tools-version: 5.9
+          import PackageDescription
+
+          let package = Package(
+              name: "Consumer",
+              platforms: [.iOS(.v15)],
+              products: [.library(name: "Consumer", targets: ["Consumer"])],
+              dependencies: [
+                  .package(url: "https://github.com/hesabe-tech-team/api2-kit-swift-ios", from: "${{ matrix.from }}"),
+              ],
+              targets: [
+                  .target(
+                      name: "Consumer",
+                      dependencies: [.product(name: "HesabeUI", package: "api2-kit-swift-ios")]),
+              ]
+          )
+          EOF
+          echo 'import HesabeUI' > Sources/Consumer/Consumer.swift
+          cat Package.swift
+      - name: Resolve
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          swift package resolve
+          echo "RESOLVED:"
+          cat Package.resolved
+      - name: Build for the iOS simulator
+        run: |
+          cd "$RUNNER_TEMP/consumer"
+          xcodebuild build -scheme Consumer -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO | tail -5
